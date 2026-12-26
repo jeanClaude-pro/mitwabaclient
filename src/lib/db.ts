@@ -22,6 +22,7 @@ export function userDb(userId: string): LocalDb {
 export async function clearUserCache(userId: string): Promise<void> {
   const db = userDb(userId)
   await db.queue.where('status').equals('CONFIRMED').delete()
-  if ((await db.queue.count()) === 0) { await db.delete(); current = null } else await Promise.all([db.products.clear(), db.meta.clear()])
+  // Emptied rather than deleted: deletion waits for every open tab, clearing takes effect at once.
+  await Promise.all([db.products.clear(), db.meta.clear()])
 }
 export const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()

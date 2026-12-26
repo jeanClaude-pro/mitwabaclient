@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" translate="no">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- The app has its own French and English. Automatic page translation rewrites the DOM under React, which can
+         crash screens or alter figures, and needs external Google styles that the security policy refuses. -->
+    <meta name="google" content="notranslate" />
     <meta name="theme-color" content="#153D35" />
     <meta name="description" content="MITWABA — gestion de stock simple et fiable" />
     <title>MITWABA</title>

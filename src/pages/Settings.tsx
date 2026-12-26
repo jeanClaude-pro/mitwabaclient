@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ImagePlus, Smartphone } from 'lucide-react'
+import { ImagePlus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { InstallButton } from '../components/InstallButton'
 import { PasswordForm } from '../components/PasswordForm'
 import { Badge, Button, Checkbox, ErrorNote, Field, Input, ListSkeleton, PageHeader, Segmented, Select } from '../components/ui'
 import { setLang, type Lang } from '../i18n'
@@ -18,8 +19,8 @@ import { useUi, type Theme } from '../stores/ui'
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel space-y-4 p-5"><h2 className="text-lg font-bold">{title}</h2>{children}</section>
 function Install() {
-  const { t } = useTranslation(); const prompt = useUi((s) => s.installPrompt)
-  return <Section title={t('pwa.install')}>{matchMedia('(display-mode: standalone)').matches ? <p className="text-muted">{t('pwa.installed')}</p> : prompt ? <Button onClick={() => void prompt.prompt()}><Smartphone />{t('pwa.installAction')}</Button> : <ul className="list-disc space-y-1 pl-5 text-muted"><li>{t('pwa.android')}</li><li>{t('pwa.iphone')}</li></ul>}</Section>
+  const { t } = useTranslation(); const installed = useUi((s) => s.installed)
+  return <Section title={t('pwa.install')}>{installed ? <p className="text-muted">{t('pwa.installed')}</p> : <><InstallButton className="border border-line" /><ul className="list-disc space-y-1 pl-5 text-muted"><li>{t('pwa.android')}</li><li>{t('pwa.iphone')}</li></ul></>}</Section>
 }
 function Preferences({ settings }: { settings: Settings }) {
   const { t, i18n } = useTranslation(); const theme = useUi((s) => s.theme); const setTheme = useUi((s) => s.setTheme); const text = useErrorText(); const [push, setPush] = useState<boolean | null>(null); const key = settings.pushPublicKey

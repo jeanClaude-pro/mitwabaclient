@@ -16,10 +16,12 @@ function remembered(): User | null { try { const u = JSON.parse(store.get('user'
 export const useSession = create<SessionState>()((set, getState) => ({
   status: 'loading', user: null, notice: null,
   boot: async () => {
+    // Nobody signed in on this device: skip a refresh that could only answer 401.
+    if (!remembered()) { set({ status: 'guest', user: null }); return }
     try { const user = await refreshSession(); remember(user); set({ status: 'user', user, notice: null }) } catch (e) {
       const known = remembered(); const over = toApiError(e).endsSession
       if (!over && known) set({ status: 'offline', user: known })
-      else if (over) { store.remove('user'); set({ status: 'guest', user: null }) } else if (getState().status === 'loading') set({ status: 'guest', user: null })
+      else if (over) { store.remove('user'); set({ status: 'guest', user: null, notice: toApiError(e).code }) } else if (getState().status === 'loading') set({ status: 'guest', user: null })
     }
   },
   signIn: async (email, password) => { const user = await login(email, password); queryClient.clear(); remember(user); set({ status: 'user', user, notice: null }) },

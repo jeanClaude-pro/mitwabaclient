@@ -18,13 +18,18 @@ export const toApiError = (e: unknown): ApiError => {
     if (!e.response) return new ApiError('NETWORK_ERROR', 0, null)
     if (d?.error?.code) return new ApiError(d.error.code, e.response.status, d.error.details)
     // A proxy answering for an unreachable API (502/503/504) says nothing about whether the request was handled.
-    return new ApiError(e.response.status >= 502 ? 'NETWORK_ERROR' : 'INTERNAL_ERROR', e.response.status, null)
+    if (e.response.status >= 502) return new ApiError('NETWORK_ERROR', e.response.status, null)
+    // Every answer of our API has an error code; a 404 without one came from something else at that address.
+    return new ApiError(e.response.status === 404 ? 'API_MISCONFIGURED' : 'INTERNAL_ERROR', e.response.status, null)
   }
   return new ApiError('INTERNAL_ERROR', 0, null)
 }
 
-const origin = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
-export const API_BASE = `${origin}/api/v1`
+/**
+ * The one definition of the API address. It is relative on purpose: Vite forwards it locally and Netlify in production
+ * (netlify.toml), so no build can contain localhost, another domain or a doubled /api. Endpoints are written without it.
+ */
+export const API_BASE = '/api/v1'
 export const imageUrl = (key: string) => `${API_BASE}/images/${key}`
 const http = axios.create({ baseURL: API_BASE, withCredentials: true, timeout: 30_000, headers: { 'X-Mitwaba-Client': 'web' } })
 
@@ -32,6 +37,8 @@ const http = axios.create({ baseURL: API_BASE, withCredentials: true, timeout: 3
 let accessToken: string | null = null
 let onSignedOut: (code: string) => void = () => {}
 export const setSignedOutHandler = (fn: typeof onSignedOut) => { onSignedOut = fn }
+/** A wrong proxy rule answers with the site's own HTML page and status 200. Say so instead of failing later. */
+function unwrap<T>(body: unknown): T { if (typeof body === 'object' && body !== null && 'success' in body) return body as T; throw new ApiError('API_MISCONFIGURED', 0, null) }
 interface AuthPayload { accessToken: string; user: User }
 const accept = (p: AuthPayload) => { accessToken = p.accessToken; return p.user }
 
@@ -39,12 +46,12 @@ let refreshing: Promise<User> | null = null
 /** One rotation at a time, across tabs too, so tabs do not invalidate each other's token. */
 export function refreshSession(): Promise<User> {
   refreshing ??= (async () => {
-    const call = async () => { try { return accept((await http.post<{ data: AuthPayload }>('/auth/refresh')).data.data) } catch (e) { throw toApiError(e) } }
+    const call = async () => { try { return accept(unwrap<{ data: AuthPayload }>((await http.post('/auth/refresh')).data).data) } catch (e) { throw toApiError(e) } }
     return 'locks' in navigator ? await navigator.locks.request('mitwaba-refresh', call) : await call()
   })().finally(() => { refreshing = null })
   return refreshing
 }
-export const login = async (email: string, password: string) => { try { return accept((await http.post<{ data: AuthPayload }>('/auth/login', { email, password })).data.data) } catch (e) { throw toApiError(e) } }
+export const login = async (email: string, password: string) => { try { return accept(unwrap<{ data: AuthPayload }>((await http.post('/auth/login', { email, password })).data).data) } catch (e) { throw toApiError(e) } }
 export const logout = async () => { accessToken = null; await http.post('/auth/logout').catch(() => undefined) }
 
 http.interceptors.request.use((c) => { if (accessToken) c.headers.set('Authorization', `Bearer ${accessToken}`); return c })
@@ -57,7 +64,7 @@ http.interceptors.response.use(undefined, async (e: AxiosError) => {
 
 type Params = Record<string, string | number | boolean | null | undefined>
 const tidy = (p?: Params) => p && Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== '' && v !== null))
-async function request<T>(c: AxiosRequestConfig): Promise<{ data: T; meta: Record<string, unknown> }> { try { return (await http.request<{ data: T; meta: Record<string, unknown> }>(c)).data } catch (e) { throw toApiError(e) } }
+async function request<T>(c: AxiosRequestConfig): Promise<{ data: T; meta: Record<string, unknown> }> { try { return unwrap((await http.request(c)).data) } catch (e) { throw toApiError(e) } }
 
 export const get = async <T,>(url: string, params?: Params, signal?: AbortSignal) => (await request<T>({ url, params: tidy(params), signal })).data
 export const getPage = async <T,>(url: string, params?: Params, signal?: AbortSignal) => { const r = await request<T[]>({ url, params: tidy(params), signal }); return { items: r.data, meta: r.meta as unknown as PageMeta } }

@@ -1,16 +1,25 @@
-# Netlify: set the base directory to "client".
+# Netlify configuration: the only place that defines redirects, security headers and the API address.
+# There is deliberately no public/_headers, public/_redirects or <meta> CSP: two policies would both apply and conflict.
 [build]
   command = "npm run build"
   publish = "dist"
 [build.environment]
   NODE_VERSION = "22"
 
-# Same-origin API: replace YOUR-API with the Render service name. This must stay before the SPA rule.
+# The browser always calls /api/v1/... on the site's own address and Netlify forwards it to Render. This keeps the
+# session cookie first-party: Safari on iPhone and private windows refuse cookies from another domain.
+# To move the backend, change the address here and in connect-src below (npm run build checks that they agree).
 [[redirects]]
   from = "/api/*"
-  to = "https://YOUR-API.onrender.com/api/:splat"
+  to = "https://mitwabaserver.onrender.com/api/:splat"
   status = 200
   force = true
+
+# A bundle that no longer exists must be a real 404, never the HTML page: the app then reloads the current version.
+[[redirects]]
+  from = "/assets/*"
+  to = "/index.html"
+  status = 404
 
 [[redirects]]
   from = "/*"
@@ -20,14 +29,19 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://mitwabaserver.onrender.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
     X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
     Strict-Transport-Security = "max-age=31536000"
 
 [[headers]]
   for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/index.html"
   [headers.values]
     Cache-Control = "no-cache"
 [[headers]]

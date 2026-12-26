@@ -11,6 +11,7 @@ import { useSettings } from '../lib/queries'
 import type { Role } from '../lib/types'
 import { useCanWrite, useSession } from '../stores/session'
 import { useUi } from '../stores/ui'
+import { InstallButton } from './InstallButton'
 import { OperationDialog } from './OperationDialog'
 import { Button, Confirm, Dialog, IconButton, ListSkeleton } from './ui'
 
@@ -43,6 +44,7 @@ export function Layout() {
         <div className="flex items-center justify-between gap-1"><Brand /><div className="-mr-2 flex shrink-0">{status_}</div></div>
         {canWrite && <Button variant="gold" className="mt-6 w-full" onClick={() => openOperation()}><Plus />{t('operation.title')}</Button>}
         <nav aria-label={t('nav.main')} className="mt-4 flex-1 space-y-0.5 overflow-y-auto">{links()}</nav>
+        <InstallButton onDark className="mt-3 w-full justify-start px-3 font-medium" />
         <div className="mt-3 flex items-center gap-2 border-t border-white/15 pt-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{user?.name}</p><p className="text-xs text-ivory/70">{user && t(`role.${user.role}`)}</p></div><IconButton label={t('auth.signOut')} className="hover:bg-white/10" onClick={() => setLeaving(true)}><LogOut /></IconButton></div>
       </aside>
       <header className="sticky top-0 z-20 flex items-center justify-between bg-brand pt-[env(safe-area-inset-top)] pr-1 pl-4 text-ivory lg:hidden"><Brand /><div className="flex">{status_}</div></header>
@@ -54,7 +56,7 @@ export function Layout() {
         {tab('/movements', t('nav.movementsShort'), ArrowLeftRight)}
         <button type="button" onClick={() => setMenu(true)} className="flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-muted"><Menu aria-hidden className="size-[22px]" strokeWidth={1.8} />{t('nav.more')}</button>
       </nav>
-      {menu && <Dialog title={user?.name ?? ''} onClose={() => setMenu(false)}><nav className="-mx-2 space-y-0.5">{links(() => setMenu(false))}<button type="button" onClick={() => { setMenu(false); setLeaving(true) }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 font-medium text-danger hover:bg-sunken"><LogOut className="size-5" />{t('auth.signOut')}</button></nav></Dialog>}
+      {menu && <Dialog title={user?.name ?? ''} onClose={() => setMenu(false)}><nav className="-mx-2 space-y-0.5">{links(() => setMenu(false))}<InstallButton className="w-full justify-start px-3 font-medium [&_svg]:size-5" /><button type="button" onClick={() => { setMenu(false); setLeaving(true) }} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 font-medium text-danger hover:bg-sunken"><LogOut className="size-5" />{t('auth.signOut')}</button></nav></Dialog>}
       {leaving && <Confirm title={t('auth.signOut')} message={pending + rejected ? t('auth.signOutPending', { count: pending + rejected }) : t('auth.signOutText')} action={t('auth.signOut')} busy={busy} onClose={() => setLeaving(false)} onConfirm={() => { setBusy(true); void signOut() }} />}
       <OperationDialog />
     </div>
