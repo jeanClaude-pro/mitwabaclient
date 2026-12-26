@@ -11,7 +11,7 @@ import { fmtNumber, fmtSigned, movementName } from '../lib/format'
 import { ROLES, type MovementType, type Role } from '../lib/types'
 import { useSession } from '../stores/session'
 
-interface Branding { businessName: string; logoKey: string | null; defaultLanguage: Lang; signupEnabled: boolean }
+interface Branding { businessName: string; logoKey: string | null; defaultLanguage: Lang; signupEnabled: boolean; firstAccount: boolean }
 
 function SignIn() {
   const { t } = useTranslation(); const signIn = useSession((s) => s.signIn); const notice = useSession((s) => s.notice)
@@ -27,19 +27,20 @@ function SignIn() {
   )
 }
 
-function SignUp() {
-  const { t } = useTranslation(); const [f, setF] = useState({ name: '', email: '', password: '' }); const [role, setRole] = useState<Role | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState<ApiError | null>(null); const [sent, setSent] = useState(false)
-  const submit = async () => { setBusy(true); setError(null); try { await send('post', '/auth/register', { ...f, role }); setSent(true) } catch (e) { setError(toApiError(e)) } finally { setBusy(false) } }
+/** While no account exists, a super-administrator signing up here is let in at once; everyone after waits for approval. */
+function SignUp({ first }: { first: boolean }) {
+  const { t } = useTranslation(); const signIn = useSession((s) => s.signIn); const [f, setF] = useState({ name: '', email: '', password: '' }); const [role, setRole] = useState<Role | null>(first ? 'SUPERADMIN' : null); const [busy, setBusy] = useState(false); const [error, setError] = useState<ApiError | null>(null); const [sent, setSent] = useState(false)
+  const submit = async () => { setBusy(true); setError(null); try { const r = await send<{ status: 'ACTIVE' | 'PENDING' }>('post', '/auth/register', { ...f, role }); if (r.status === 'ACTIVE') await signIn(f.email, f.password); else setSent(true) } catch (e) { setError(toApiError(e)) } finally { setBusy(false) } }
   if (sent) return <div role="status" className="space-y-4 py-4 text-center"><CheckCircle2 className="mx-auto size-12 text-ok" /><p className="text-lg font-bold">{t('landing.sentTitle')}</p><p className="break-words text-muted">{t('landing.sentText', { email: f.email })}</p><LinkButton to="/login" className="w-full">{t('auth.signIn')}</LinkButton></div>
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit() }} className="space-y-4">
       <fieldset><legend className="mb-1 text-sm font-semibold">{t('landing.chooseRole')}</legend>
         <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{ROLES.map((r) => <label key={r} className="flex cursor-pointer items-start gap-3 p-3 has-checked:bg-ok-soft has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-gold"><input type="radio" name="role" required value={r} checked={role === r} onChange={() => setRole(r)} className="mt-1 size-[18px] shrink-0 accent-[var(--primary)]" /><span><span className="block leading-snug font-semibold">{t(`role.${r}`)}</span><span className="block text-sm text-muted">{t(`roleText.${r}`)}</span></span></label>)}</div>
-        <p className="mt-1 text-sm text-muted">{t('landing.roleHelp')}</p></fieldset>
+        <p className="mt-1 text-sm text-muted">{t(!first ? 'landing.roleHelp' : role === 'SUPERADMIN' ? 'landing.firstHelp' : 'landing.firstOther')}</p></fieldset>
       <Field label={t('field.name')}>{(a) => <Input {...a} required maxLength={100} autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
       <Field label={t('field.email')}>{(a) => <Input {...a} type="email" required maxLength={200} autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
       <Field label={t('field.password')} hint={t('auth.passwordRule')}>{(a) => <PasswordInput {...a} required minLength={10} maxLength={128} autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />}</Field>
-      <ErrorNote error={error} /><Button type="submit" busy={busy} className="w-full">{t('landing.send')}</Button>
+      <ErrorNote error={error} /><Button type="submit" busy={busy} className="w-full">{t(first && role === 'SUPERADMIN' ? 'landing.signUp' : 'landing.send')}</Button>
     </form>
   )
 }
@@ -71,7 +72,7 @@ export function Landing() {
         <section aria-label={t(signingUp ? 'landing.signUp' : 'auth.signIn')} className="flex flex-1 flex-col rounded-t-3xl bg-bg px-5 pt-5 pb-10 text-ink sm:px-10 lg:min-h-dvh lg:justify-center lg:rounded-none lg:px-14 lg:py-12">
           <div className="mx-auto w-full max-w-md">
             <nav className="mb-6 flex gap-1 rounded-lg bg-sunken p-1">{tab('/login', t('auth.signIn'), !signingUp)}{tab('/signup', t('landing.signUp'), signingUp)}</nav>
-            {!signingUp ? <SignIn /> : brand?.signupEnabled === false ? <p className="rounded-lg bg-warn-soft p-4 font-medium text-warn">{t('landing.closed')}</p> : <SignUp />}
+            {!signingUp ? <SignIn /> : brand?.signupEnabled === false && !brand.firstAccount ? <p className="rounded-lg bg-warn-soft p-4 font-medium text-warn">{t('landing.closed')}</p> : <SignUp key={String(brand?.firstAccount)} first={!!brand?.firstAccount} />}
             <div className="mt-6 flex justify-center gap-1 text-sm">{(['fr', 'en'] as const).map((l) => <button key={l} type="button" lang={l} aria-pressed={i18n.language === l} onClick={() => setLang(l)} className={`min-h-9 rounded-md px-3 ${i18n.language === l ? 'font-bold' : 'text-muted'}`}>{l === 'fr' ? 'Français' : 'English'}</button>)}</div>
           </div>
         </section>
