@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { AlertOctagon, AlertTriangle, CheckCheck, ClipboardCheck, ShieldAlert, UserPlus } from 'lucide-react'
+import { AlertOctagon, AlertTriangle, CheckCheck, ClipboardCheck, Send, ShieldAlert, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Button, Empty, ErrorState, ListSkeleton, PageHeader, Pagination, Segmented } from '../components/ui'
@@ -10,12 +10,12 @@ import { useFilters } from '../lib/hooks'
 import { useAction } from '../lib/queries'
 import type { Alert, PageMeta } from '../lib/types'
 
-const ICON = { LOW_STOCK: AlertTriangle, OUT_OF_STOCK: AlertOctagon, CORRECTION_PENDING: ClipboardCheck, STOCKTAKING_PENDING: ClipboardCheck, INTEGRITY: ShieldAlert, USER_PENDING: UserPlus } as const
-const target = (a: Alert) => (a.product ? `/products/${a.product}` : a.type === 'USER_PENDING' ? '/users' : a.type === 'CORRECTION_PENDING' ? '/corrections' : a.type === 'STOCKTAKING_PENDING' ? `/stocktaking/${a.resourceId}` : '/integrity')
+const ICON = { LOW_STOCK: AlertTriangle, OUT_OF_STOCK: AlertOctagon, SUBMISSION_PENDING: Send, CORRECTION_PENDING: ClipboardCheck, STOCKTAKING_PENDING: ClipboardCheck, INTEGRITY: ShieldAlert, USER_PENDING: UserPlus } as const
+const target = (a: Alert) => (a.product ? `/products/${a.product}` : a.type === 'USER_PENDING' ? '/users' : a.type === 'SUBMISSION_PENDING' ? '/submissions' : a.type === 'CORRECTION_PENDING' ? '/corrections' : a.type === 'STOCKTAKING_PENDING' ? `/stocktaking/${a.resourceId}` : '/integrity')
 export default function Notifications() {
   const { t } = useTranslation(); const nav = useNavigate(); const f = useFilters(); const status = f.get('status') === 'RESOLVED' ? 'RESOLVED' : 'ACTIVE'
   const q = useQuery<{ items: Alert[]; meta: PageMeta }, ApiError>({ queryKey: ['notifications', 'list', status, f.page], queryFn: ({ signal }) => getPage('/notifications', { status, page: f.page }, signal), placeholderData: keepPreviousData }); const read = useAction((id: string) => send('post', `/notifications/${id}/read`), ['notifications']); const readAll = useAction(() => send('post', '/notifications/read-all'), ['notifications'])
-  const text = (a: Alert) => (a.type === 'LOW_STOCK' ? t('alert.LOW_STOCK', { stock: fmtQty(a.data.stock ?? 0, a.data.baseUnit ?? 'PIECE'), min: fmtNumber(a.data.minStock ?? 0) }) : a.type === 'USER_PENDING' ? t('alert.USER_PENDING', { email: a.data.requestedBy ?? '', role: t(`role.${a.data.role ?? 'VIEWER'}`) }) : t(`alert.${a.type}`, { name: a.data.requestedBy ?? '' }))
+  const text = (a: Alert) => (a.type === 'LOW_STOCK' ? t('alert.LOW_STOCK', { stock: fmtQty(a.data.stock ?? 0, a.data.baseUnit ?? 'PIECE'), min: fmtNumber(a.data.minStock ?? 0) }) : a.type === 'USER_PENDING' ? t('alert.USER_PENDING', { email: a.data.requestedBy ?? '' }) : t(`alert.${a.type}`, { name: a.data.requestedBy ?? '' }))
   return (
     <>
       <PageHeader title={t('nav.notifications')}><Button variant="secondary" busy={readAll.isPending} onClick={() => readAll.mutate(undefined)}><CheckCheck />{t('notifications.readAll')}</Button></PageHeader><div className="mb-4"><Segmented label={t('field.status')} value={status} onChange={(s) => f.set({ status: s })} options={[{ value: 'ACTIVE', label: t('notifications.active') }, { value: 'RESOLVED', label: t('notifications.resolved') }]} /></div>

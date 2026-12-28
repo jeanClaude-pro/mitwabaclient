@@ -1,11 +1,11 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { OperationBody, OperationResult, Product } from './types'
+import type { OperationBody, PickedProduct } from './types'
 
 export interface QueuedOperation {
   /** Also the idempotency key sent to the server, so any number of retries counts once. */
-  key: string; body: OperationBody; label: string; createdAt: number; status: 'PENDING' | 'REJECTED' | 'CONFIRMED'; errorCode: string | null; errorDetails: Record<string, unknown> | null; attempts: number; result: OperationResult | null
+  key: string; body: OperationBody; label: string; createdAt: number; status: 'PENDING' | 'REJECTED' | 'CONFIRMED'; errorCode: string | null; errorDetails: Record<string, unknown> | null; attempts: number; result: { reference: string } | null
 }
-export type CachedProduct = Product & { searchText: string }
+export type CachedProduct = PickedProduct & { searchText: string }
 type LocalDb = Dexie & { products: EntityTable<CachedProduct, 'id'>; queue: EntityTable<QueuedOperation, 'key'>; meta: EntityTable<{ key: string; value: number }, 'key'> }
 
 /** One database per account: a second user of the same phone can neither see nor send the first one's operations. */
@@ -15,6 +15,8 @@ export function userDb(userId: string): LocalDb {
   current?.db.close()
   const db = new Dexie(`mitwaba-${userId}`) as LocalDb
   db.version(1).stores({ products: 'id, searchText', queue: 'key, status, createdAt', meta: 'key' })
+  // Copies saved before stock managers lost access to stock figures are erased; the next refresh saves what the role may see.
+  db.version(2).upgrade((tx) => Promise.all([tx.table('products').clear(), tx.table('meta').clear()]))
   current = { userId, db }
   return db
 }

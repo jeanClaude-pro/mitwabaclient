@@ -1,20 +1,20 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ImagePlus } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ImagePlus, MonitorSmartphone, Timer } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { InstallButton } from '../components/InstallButton'
 import { PasswordForm } from '../components/PasswordForm'
-import { Badge, Button, Checkbox, ErrorNote, Field, Input, ListSkeleton, PageHeader, Segmented, Select } from '../components/ui'
+import { Button, Checkbox, ErrorNote, Field, Input, ListSkeleton, PageHeader, Segmented, Select } from '../components/ui'
 import { setLang, type Lang } from '../i18n'
-import { get, imageUrl, send, toApiError, upload, type ApiError } from '../lib/api'
+import { imageUrl, send, toApiError, upload, type ApiError } from '../lib/api'
 import { useErrorText } from '../lib/errors'
-import { fmtDateTime, parseCount, unitName } from '../lib/format'
+import { parseCount, unitName } from '../lib/format'
 import { shrinkImage } from '../lib/image'
 import { disablePush, enablePush, pushActive, pushSupported } from '../lib/push'
 import { useAction, useSettings } from '../lib/queries'
-import { BASE_UNITS, type BaseUnit, type DeviceSession, type Settings } from '../lib/types'
-import { useIsAdmin } from '../stores/session'
+import { BASE_UNITS, type BaseUnit, type Settings } from '../lib/types'
+import { useIsAdmin, useIsManager } from '../stores/session'
 import { useUi, type Theme } from '../stores/ui'
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="panel space-y-4 p-5"><h2 className="text-lg font-bold">{title}</h2>{children}</section>
@@ -23,15 +23,10 @@ function Install() {
   return <Section title={t('pwa.install')}>{installed ? <p className="text-muted">{t('pwa.installed')}</p> : <><InstallButton className="border border-line" /><ul className="list-disc space-y-1 pl-5 text-muted"><li>{t('pwa.android')}</li><li>{t('pwa.iphone')}</li></ul></>}</Section>
 }
 function Preferences({ settings }: { settings: Settings }) {
-  const { t, i18n } = useTranslation(); const theme = useUi((s) => s.theme); const setTheme = useUi((s) => s.setTheme); const text = useErrorText(); const [push, setPush] = useState<boolean | null>(null); const key = settings.pushPublicKey
+  const { t, i18n } = useTranslation(); const theme = useUi((s) => s.theme); const setTheme = useUi((s) => s.setTheme); const text = useErrorText(); const [push, setPush] = useState<boolean | null>(null); const manager = useIsManager(); const key = manager ? null : settings.pushPublicKey
   useEffect(() => { let live = true; void pushActive().then((v) => { if (live) setPush(v) }); return () => { live = false } }, [])
   const toggle = async () => { try { if (push) { await disablePush(); setPush(false) } else if (key) { if ((await enablePush(key)) === 'denied') toast.error(t('settings.pushDenied')); else setPush(true) } } catch (e) { toast.error(text(toApiError(e))) } }
   return <Section title={t('settings.device')}><div className="flex flex-wrap gap-6"><div><p className="mb-1 text-sm font-semibold">{t('settings.language')}</p><Segmented<Lang> label={t('settings.language')} value={i18n.language === 'en' ? 'en' : 'fr'} onChange={setLang} options={[{ value: 'fr', label: 'Français' }, { value: 'en', label: 'English' }]} /></div><div><p className="mb-1 text-sm font-semibold">{t('settings.theme')}</p><Segmented<Theme> label={t('settings.theme')} value={theme} onChange={setTheme} options={(['light', 'dark', 'system'] as const).map((v) => ({ value: v, label: t(`settings.themes.${v}`) }))} /></div></div>{key && pushSupported() && push !== null && <Checkbox label={t('settings.push')} hint={t('settings.pushHint')} checked={push} onChange={() => void toggle()} />}</Section>
-}
-function device(ua: string) { const os = /Android|iPhone|iPad|Windows|Mac OS|Linux/.exec(ua)?.[0] ?? ''; const br = /Edg|OPR|Firefox|Chrome|Safari/.exec(ua)?.[0] ?? ''; return [os === 'Mac OS' ? 'Mac' : os, br === 'Edg' ? 'Edge' : br === 'OPR' ? 'Opera' : br].filter(Boolean).join(' · ') || '?' }
-function Sessions() {
-  const { t } = useTranslation(); const q = useQuery<DeviceSession[], ApiError>({ queryKey: ['sessions'], queryFn: () => get('/auth/sessions') }); const revoke = useAction((id: string) => send('delete', `/auth/sessions/${id}`), ['sessions'])
-  return <Section title={t('settings.sessions')}><ErrorNote error={q.error ?? revoke.error} /><ul className="divide-y divide-line">{q.data?.map((s) => <li key={s._id} className="flex items-center justify-between gap-3 py-2"><div><p className="font-medium">{device(s.userAgent)} {s.current && <Badge tone="ok">{t('settings.thisDevice')}</Badge>}</p><p className="text-sm text-muted">{t('settings.lastSeen', { date: fmtDateTime(s.rotatedAt) })}</p></div>{!s.current && <Button variant="secondary" busy={revoke.isPending && revoke.variables === s._id} onClick={() => revoke.mutate(s._id)}>{t('settings.revoke')}</Button>}</li>)}</ul></Section>
 }
 function Business({ settings }: { settings: Settings }) {
   const { t } = useTranslation(); const qc = useQueryClient(); const [f, setF] = useState(settings); const [minText, setMin] = useState(String(settings.defaultMinStock)); const [daysText, setDays] = useState(String(settings.notifications.retentionDays)); const [logoError, setLogoError] = useState<ApiError | null>(null); const min = parseCount(minText); const days = parseCount(daysText); const daysOk = days >= 7 && days <= 730
@@ -57,5 +52,5 @@ function Business({ settings }: { settings: Settings }) {
 export default function SettingsPage() {
   const { t } = useTranslation(); const settings = useSettings(); const admin = useIsAdmin()
   if (!settings) return <><PageHeader title={t('nav.settings')} /><ListSkeleton rows={3} /></>
-  return <><PageHeader title={t('nav.settings')} /><div className="max-w-3xl space-y-4"><Preferences settings={settings} />{admin && <Business settings={settings} />}<Section title={t('auth.changePassword')}><PasswordForm onDone={() => toast.success(t('auth.passwordChanged'))} /></Section><Sessions /><Install /></div></>
+  return <><PageHeader title={t('nav.settings')} /><div className="max-w-3xl space-y-4"><Preferences settings={settings} />{admin && <Business settings={settings} />}<Section title={t('settings.security')}><ul className="space-y-2 text-muted"><li className="flex gap-3"><MonitorSmartphone className="mt-0.5 size-5 shrink-0" />{t('settings.oneDevice')}</li><li className="flex gap-3"><Timer className="mt-0.5 size-5 shrink-0" />{t('settings.idle')}</li></ul><h3 className="border-t border-line pt-4 font-bold">{t('auth.changePassword')}</h3><PasswordForm onDone={() => toast.success(t('auth.passwordChanged'))} /></Section><Install /></div></>
 }

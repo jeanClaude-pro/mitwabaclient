@@ -17,6 +17,8 @@ import { shrinkImage } from '../lib/image'
 import { refreshStock, useCategories, useSettings, useSuppliers } from '../lib/queries'
 import { BASE_UNITS, PACKAGE_TYPES, type Product, type Settings } from '../lib/types'
 
+// Zod would otherwise try to compile code, which the site's security policy blocks and reports on every visit.
+z.config({ jitless: true })
 const count = z.string().refine((s) => !Number.isNaN(parseCount(s)), 'INVALID_NUMBER')
 const money = z.string().refine((s) => parseMoney(s) !== undefined, 'INVALID_AMOUNT')
 const schema = z.object({

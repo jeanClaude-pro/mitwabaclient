@@ -7,6 +7,7 @@ import { cacheProducts, syncQueue } from '../lib/offline'
 import { refreshStock } from '../lib/queries'
 import { useSession } from '../stores/session'
 import { useUi } from '../stores/ui'
+import { IdleGuard } from './IdleGuard'
 
 /** Background work of the shell: reconnect, send pending operations, refresh the offline copy, offer updates. */
 export function AppServices() {
@@ -18,19 +19,19 @@ export function AppServices() {
   } })
   useEffect(() => { void boot() }, [boot])
   useEffect(() => { if (!online || status !== 'offline') return; void boot(); const id = setInterval(() => void boot(), 20_000); return () => clearInterval(id) }, [online, status, boot])
-  const userId = user && !user.mustChangePassword && status === 'user' && online ? user.id : null; const canWrite = user?.role !== 'VIEWER'
+  const userId = user && !user.mustChangePassword && status === 'user' && online ? user.id : null; const role = user?.role
   useEffect(() => {
-    if (!userId) return
-    const sync = () => { if (canWrite) syncQueue(userId).then((n) => { if (n) { toast.success(t('sync.confirmed', { count: n })); void refreshStock(qc) } }).catch(() => undefined) }
-    const cache = () => { cacheProducts(userId).catch(() => undefined) }
+    if (!userId || !role) return
+    const sync = () => { if (role !== 'VIEWER') syncQueue(userId, role).then((n) => { if (n) { toast.success(t(role === 'STOCK_MANAGER' ? 'sync.sent' : 'sync.confirmed', { count: n })); void refreshStock(qc) } }).catch(() => undefined) }
+    const cache = () => { cacheProducts(userId, role).catch(() => undefined) }
     sync(); cache(); const a = setInterval(sync, 30_000); const b = setInterval(cache, 300_000)
     return () => { clearInterval(a); clearInterval(b) }
-  }, [userId, canWrite, qc, t])
+  }, [userId, role, qc, t])
   useEffect(() => {
     if (!needRefresh) return
     // Nothing can be in progress while the app is opening or nobody is signed in: update now, so no device keeps an old build for good.
     if (performance.now() < 10_000 || (useSession.getState().status === 'guest' && ![...document.querySelectorAll('input')].some((i) => i.type !== 'radio' && i.value))) { void updateServiceWorker(true); return }
     toast(t('pwa.update'), { id: 'update', duration: Infinity, action: { label: t('pwa.reload'), onClick: () => void updateServiceWorker(true) }, onDismiss: () => setNeedRefresh(false) })
   }, [needRefresh, setNeedRefresh, updateServiceWorker, t])
-  return <Toaster theme={theme} position="top-center" richColors closeButton />
+  return <><IdleGuard /><Toaster theme={theme} position="top-center" richColors closeButton /></>
 }

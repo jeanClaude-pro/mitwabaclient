@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Boxes, ChevronRight, ClipboardList, Coins, FileBarChart, PackageCheck, PackageX, ShoppingCart, TrendingUp, TriangleAlert, Truck, Undo2, Users, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { ExportButtons } from '../components/ExportButtons'
@@ -13,11 +13,12 @@ import { REPORT_IDS, type Report, type ReportId, type ReportRow, type Stocktakin
 import { useSession } from '../stores/session'
 
 const RIGHT = ['qty', 'int', 'decimal', 'money', 'percent']; const SNAPSHOT = ['inventory', 'low-stock', 'out-of-stock', 'valuation']; const NOTED = ['sales', 'valuation', 'performance'] as const
+const ICONS: Record<ReportId, LucideIcon> = { inventory: Boxes, movements: ArrowLeftRight, sales: ShoppingCart, receipts: PackageCheck, 'customer-returns': Undo2, 'supplier-returns': Truck, losses: FileBarChart, 'low-stock': TriangleAlert, 'out-of-stock': PackageX, performance: TrendingUp, valuation: Coins, stocktaking: ClipboardList, 'user-activity': Users }
 export default function Reports() {
   const { id } = useParams(); const { t } = useTranslation(); const role = useSession((s) => s.user?.role); const finance = useSettings()?.financeEnabled
   const allowed = REPORT_IDS.filter((r) => (r !== 'user-activity' || role === 'SUPERADMIN') && (r !== 'valuation' || (finance && role !== 'VIEWER'))); const report = allowed.find((r) => r === id)
   if (report) return <View key={report} id={report} />
-  return <><PageHeader title={t('nav.reports')} subtitle={t('reports.intro')} /><ul className="grid gap-3 sm:grid-cols-2">{allowed.map((r) => <li key={r}><Link to={`/reports/${r}`} className="panel flex h-full items-center justify-between gap-3 p-4 hover:bg-sunken"><span><span className="block font-semibold">{t(`reports.${r}.title`)}</span><span className="block text-sm text-muted">{t(`reports.${r}.text`)}</span></span><ChevronRight className="size-5 shrink-0 text-muted" /></Link></li>)}</ul></>
+  return <><PageHeader title={t('nav.reports')} subtitle={t('reports.intro')} /><ul className="grid gap-3 sm:grid-cols-2">{allowed.map((r) => { const Icon = ICONS[r]; return <li key={r}><Link to={`/reports/${r}`} className="panel flex h-full items-center gap-4 p-4"><span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-sunken text-ok"><Icon aria-hidden className="size-5" /></span><span className="min-w-0 flex-1"><span className="block font-semibold">{t(`reports.${r}.title`)}</span><span className="block text-sm text-muted">{t(`reports.${r}.text`)}</span></span><ChevronRight className="size-5 shrink-0 text-muted" /></Link></li> })}</ul></>
 }
 function View({ id }: { id: ReportId }) {
   const { t } = useTranslation(); const f = useFilters(); const categories = useCategories(); const suppliers = useSuppliers(); const isCount = id === 'stocktaking'; const snapshot = SNAPSHOT.includes(id); const noted = NOTED.find((x) => x === id)

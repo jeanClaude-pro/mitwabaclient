@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import { store } from '../lib/storage'
-import type { DirectOperation, Product } from '../lib/types'
+import type { DirectOperation, PickedProduct } from '../lib/types'
 
 export type Theme = 'light' | 'dark' | 'system'
-interface OperationRequest { product?: Product; type?: DirectOperation }
+interface OperationRequest { product?: PickedProduct; type?: DirectOperation }
 /** Chrome's offer is kept for our own buttons. Each offer can be shown once; Chrome sends a new one later if dismissed. */
 export type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 interface UiState { installPrompt: InstallPrompt | null; installed: boolean; install: () => Promise<void>; theme: Theme; setTheme: (t: Theme) => void; operation: OperationRequest | null; openOperation: (r?: OperationRequest) => void; closeOperation: () => void; online: boolean }

@@ -13,7 +13,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold'
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-primary text-primary-ink hover:opacity-90', secondary: 'border border-line bg-surface text-ink hover:bg-sunken', ghost: 'text-ink hover:bg-sunken', danger: 'bg-[#a8322a] text-white hover:opacity-90', gold: 'bg-gold text-[#1d1608] hover:brightness-105',
 }
-const base = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition disabled:opacity-55 [&_svg]:size-[18px] [&_svg]:shrink-0'
+const base = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition active:scale-[0.98] disabled:opacity-55 disabled:active:scale-100 [&_svg]:size-[18px] [&_svg]:shrink-0'
 export function Button({ variant = 'primary', busy, className, children, disabled, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean }) {
   return <button type="button" {...p} disabled={disabled || busy} aria-busy={busy || undefined} className={twMerge(base, VARIANTS[variant], className)}>{busy && <Loader2 className="animate-spin" aria-hidden />}{children}</button>
 }
@@ -32,6 +32,9 @@ export function Field({ label, error, hint, optional, children }: { label: strin
 }
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) { return <input {...p} className={twMerge('field', className)} /> }
 export function Select({ className, ...p }: SelectHTMLAttributes<HTMLSelectElement>) { return <select {...p} className={twMerge('field pr-8', className)} /> }
+/** Two bare date boxes side by side do not say which is which, so the word is inside. */
+export function DateInput({ label, className, ...p }: InputHTMLAttributes<HTMLInputElement> & { label: string }) { return <label className={twMerge('field flex items-center gap-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold', className)}><span className="text-sm text-muted">{label}</span><input type="date" {...p} className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label> }
+export function Avatar({ name, muted }: { name: string; muted?: boolean }) { return <span aria-hidden className={clsx('flex size-11 shrink-0 items-center justify-center rounded-full font-bold', muted ? 'bg-sunken text-muted' : 'bg-brand text-ivory')}>{name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span> }
 export function Checkbox({ label, hint, ...p }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
   return <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2"><input type="checkbox" {...p} className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" /><span><span className="font-medium">{label}</span>{hint && <span className="block text-sm text-muted">{hint}</span>}</span></label>
 }
@@ -78,7 +81,7 @@ export function Pagination({ meta, onPage }: { meta: PageMeta; onPage: (p: numbe
   return <nav aria-label={t('common.pagination')} className="mt-3 flex items-center justify-between gap-3 text-sm text-muted"><span className="num">{fmtNumber((meta.page - 1) * meta.limit + 1)}–{fmtNumber(Math.min(meta.page * meta.limit, meta.total))} / {fmtNumber(meta.total)}</span>{meta.pages > 1 && <span className="flex gap-1"><IconButton label={t('common.previous')} disabled={meta.page <= 1} onClick={() => onPage(meta.page - 1)}><ChevronLeft /></IconButton><IconButton label={t('common.next')} disabled={meta.page >= meta.pages} onClick={() => onPage(meta.page + 1)}><ChevronRight /></IconButton></span>}</nav>
 }
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
-  return <div role="group" aria-label={label} className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-sunken p-1">{options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={clsx('min-h-9 rounded-md px-3 text-sm font-semibold whitespace-nowrap', value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}>{o.label}</button>)}</div>
+  return <div role="group" aria-label={label} className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-sunken p-1">{options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={clsx('min-h-9 rounded-md px-3 text-sm font-semibold whitespace-nowrap', value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}>{o.label}</button>)}</div>
 }
 /** Scrolls inside itself on narrow screens, so the page never does. */
 export const TableWrap = ({ children, label }: { children: ReactNode; label: string }) => <div role="region" aria-label={label} tabIndex={0} className="panel overflow-x-auto">{children}</div>

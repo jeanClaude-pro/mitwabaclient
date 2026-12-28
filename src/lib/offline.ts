@@ -1,14 +1,19 @@
 import { ApiError, getPage, send, toApiError } from './api'
 import { normalize, userDb, type QueuedOperation } from './db'
-import type { OperationBody, OperationResult, Product } from './types'
+import type { OperationBody, PickedProduct, Product, Role } from './types'
 
 const DAY = 86_400_000
 export const OFFLINE_WINDOW_DAYS = 30
 const MAX_CACHED = 3000
 
-export async function cacheProducts(userId: string): Promise<void> {
-  const all: Product[] = []
-  for (let page = 1; all.length < MAX_CACHED; page++) { const r = await getPage<Product>('/products', { page, limit: 100 }); all.push(...r.items); if (page >= r.meta.pages) break }
+/** A stock manager reports operations for confirmation; a superadmin records them directly. The server enforces both. */
+export function operationRequest(role: Role, body: OperationBody): { path: string; body: OperationBody } {
+  return role === 'STOCK_MANAGER' ? { path: '/submissions', body: { ...body, lines: body.lines.map(({ productId, packages, pieces }) => ({ productId, packages, pieces })) } } : { path: '/stock/operations', body }
+}
+
+export async function cacheProducts(userId: string, role: Role): Promise<void> {
+  const all: PickedProduct[] = []
+  for (let page = 1; all.length < MAX_CACHED; page++) { const r = await getPage<PickedProduct>(role === 'STOCK_MANAGER' ? '/products/options' : '/products', { page, limit: 100 }); all.push(...r.items); if (page >= r.meta.pages) break }
   const db = userDb(userId)
   await db.transaction('rw', db.products, db.meta, async () => { await db.products.clear(); await db.products.bulkPut(all.map((p) => ({ ...p, searchText: normalize(`${p.name} ${p.sku} ${p.barcode ?? ''}`) }))); await db.meta.put({ key: 'productsAt', value: Date.now() }) })
 }
@@ -27,7 +32,7 @@ const isFinal = (e: ApiError) => !e.isNetwork && e.status >= 400 && e.status < 5
 
 let running: Promise<number> | null = null
 /** Sends pending operations oldest first, one tab at a time. A refused one is kept for review and never forced through. */
-export function syncQueue(userId: string): Promise<number> {
+export function syncQueue(userId: string, role: Role): Promise<number> {
   running ??= (async () => {
     const work = async () => {
       const db = userDb(userId); let confirmed = 0
@@ -35,7 +40,7 @@ export function syncQueue(userId: string): Promise<number> {
       for (const o of await db.queue.where('status').equals('PENDING').sortBy('createdAt')) {
         if (Date.now() - o.createdAt > OFFLINE_WINDOW_DAYS * DAY) { await db.queue.update(o.key, { status: 'REJECTED', errorCode: 'OFFLINE_EXPIRED' }); continue }
         try {
-          const result = await send<OperationResult>('post', '/stock/operations', o.body, o.key)
+          const request = operationRequest(role, o.body); const result = await send<{ reference: string }>('post', request.path, request.body, o.key)
           await db.queue.update(o.key, { status: 'CONFIRMED', result, errorCode: null, errorDetails: null, attempts: o.attempts + 1 }); confirmed++
         } catch (x) {
           const e = toApiError(x)
@@ -49,5 +54,5 @@ export function syncQueue(userId: string): Promise<number> {
   })().finally(() => { running = null })
   return running
 }
-export const retryOperation = async (userId: string, o: QueuedOperation) => { await userDb(userId).queue.update(o.key, { status: 'PENDING', errorCode: null, errorDetails: null }); return syncQueue(userId) }
+export const retryOperation = async (userId: string, role: Role, o: QueuedOperation) => { await userDb(userId).queue.update(o.key, { status: 'PENDING', errorCode: null, errorDetails: null }); return syncQueue(userId, role) }
 export const discardOperation = (userId: string, key: string) => userDb(userId).queue.delete(key)

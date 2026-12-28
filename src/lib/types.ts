@@ -15,13 +15,17 @@ export type StockStatus = 'IN' | 'LOW' | 'OUT'
 export type Currency = 'CDF' | 'USD'
 
 export interface User { id: string; name: string; email: string; role: Role; mustChangePassword: boolean }
-export interface UserRow extends User { active: boolean; pending: boolean; lastLoginAt: string | null; createdAt: string }
+/** A sign-up waiting for approval has no role yet. */
+export interface UserRow extends Omit<User, 'role'> { role: Role | null; active: boolean; pending: boolean; lastLoginAt: string | null; createdAt: string }
 export interface Ref { id: string; name: string }
 export interface Product {
   id: string; sku: string; barcode: string | null; name: string; description: string; category: Ref | null; supplier: Ref | null; imageKey: string | null; baseUnit: BaseUnit; packageType: PackageType | null; unitsPerPackage: number;
   minStock: number; currentStock: number; stockVersion: number; stockStatus: StockStatus; initialStock: number; lastMovementAt: string | null; status: 'ACTIVE' | 'ARCHIVED'; createdAt: string; updatedAt: string;
   currency: Currency | null; priceMinor: number | null; packagePriceMinor: number | null; costMinor: number | null; packageCostMinor: number | null; stockValueMinor: number | null; averageCostMinor: number | null
 }
+/** All a stock manager receives about a product: enough to name it, never how much there is. */
+export type ProductOption = Pick<Product, 'id' | 'sku' | 'barcode' | 'name' | 'imageKey' | 'baseUnit' | 'packageType' | 'unitsPerPackage'>
+export type PickedProduct = ProductOption & Partial<Product>
 export interface Category { _id: string; name: string; description: string; active: boolean }
 export interface Supplier { _id: string; name: string; phone: string; email: string; address: string; active: boolean }
 export interface PageMeta { page: number; limit: number; total: number; pages: number }
@@ -31,14 +35,19 @@ export interface OperationLineResult { movementId: string; productId: string; pr
 export interface OperationResult { operationId: string; reference: string; type: MovementType; createdAt: string; lines: OperationLineResult[] }
 export interface OperationLine { productId: string; packages: number; pieces: number; unitAmountMinor?: number | null; packageAmountMinor?: number | null }
 export interface OperationBody { type: DirectOperation; reason?: string; externalReference?: string; lines: OperationLine[] }
+export type SubmissionStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export interface SubmissionReceipt { id: string; reference: string; type: MovementType; status: SubmissionStatus; createdAt: string }
+/** `currentStock` is sent to superadmins only, while the operation waits. */
+export interface SubmissionLine { product: string; productName: string; sku: string; baseUnit: BaseUnit; quantity: number; entered: Entered; currentStock?: number | null }
+export interface Submission { _id: string; reference: string; type: MovementType; lines: SubmissionLine[]; reason: string; externalReference: string; status: SubmissionStatus; submittedByName: string; decidedByName: string; decidedAt: string | null; decisionNote: string; resultReference: string; createdAt: string }
 export interface Correction { _id: string; kind: 'ADJUSTMENT' | 'REVERSAL'; product: { _id: string; currentStock: number; baseUnit: BaseUnit; packageType: PackageType | null; unitsPerPackage: number } | null; productName: string; quantity: number; operationReference: string; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; requestedByName: string; decidedByName: string; decidedAt: string | null; decisionNote: string; createdAt: string }
 export interface Settings { businessName: string; logoKey: string | null; address: string; phone: string; email: string; defaultLanguage: 'fr' | 'en'; timezone: string; defaultUnit: BaseUnit; defaultMinStock: number; signupEnabled: boolean; financeEnabled: boolean; currencies: Currency[]; reportFooter: string; notifications: { lowStock: boolean; outOfStock: boolean; push: boolean; retentionDays: number }; pushPublicKey: string | null }
 export type StocktakingStatus = 'DRAFT' | 'IN_PROGRESS' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 export interface Stocktaking { _id: string; reference: string; title: string; status: StocktakingStatus; scope: 'ALL' | 'CATEGORY'; categoryName: string; itemCount: number; createdByName: string; decidedByName: string; decisionNote: string; createdAt: string }
 export interface StocktakingDetails extends Stocktaking { figures: { counted: number; uncounted: number; exact: number; positive: number; negative: number; accuracy: number | null }; moved: { product: string; productName: string; difference: number; currentStock: number }[] }
 export interface StocktakingItem { _id: string; product: string; productName: string; sku: string; barcode?: string; baseUnit: BaseUnit; packageType: PackageType | null; unitsPerPackage: number; expected: number | null; counted: number | null; difference: number | null; entered: Entered | null; note: string; countedByName: string; liveVersion: number }
-export type AlertType = 'LOW_STOCK' | 'OUT_OF_STOCK' | 'CORRECTION_PENDING' | 'STOCKTAKING_PENDING' | 'INTEGRITY' | 'USER_PENDING'
-export interface Alert { _id: string; type: AlertType; status: 'ACTIVE' | 'RESOLVED'; severity: 'info' | 'warning' | 'critical'; product: string | null; resourceId: string | null; data: { productName?: string; stock?: number; minStock?: number; baseUnit?: BaseUnit; label?: string; requestedBy?: string; role?: Role; mismatches?: number; chainBreaks?: number }; lastTriggeredAt: string; read: boolean }
+export type AlertType = 'LOW_STOCK' | 'OUT_OF_STOCK' | 'SUBMISSION_PENDING' | 'CORRECTION_PENDING' | 'STOCKTAKING_PENDING' | 'INTEGRITY' | 'USER_PENDING'
+export interface Alert { _id: string; type: AlertType; status: 'ACTIVE' | 'RESOLVED'; severity: 'info' | 'warning' | 'critical'; product: string | null; resourceId: string | null; data: { productName?: string; stock?: number; minStock?: number; baseUnit?: BaseUnit; label?: string; requestedBy?: string; mismatches?: number; chainBreaks?: number }; lastTriggeredAt: string; read: boolean }
 export interface AuditRow { _id: string; userName: string; action: string; resource: string; resourceId: string | null; before: unknown; after: unknown; outcome: 'SUCCESS' | 'FAILURE'; requestId: string; createdAt: string }
 export type UnitTotals = { baseUnit: BaseUnit } & Record<'incoming' | 'outgoing' | 'net' | 'sold' | 'received' | 'damaged' | 'lost' | 'stolen' | 'consumed' | 'corrections' | 'customerReturned' | 'supplierReturned', number>
 export interface Dashboard {
@@ -58,4 +67,3 @@ export interface Report { id: ReportId; scope: 'period' | 'snapshot' | 'none'; c
 export interface StockSheet { product: Product; period: { from: string; to: string; days: number }; figures: Record<'opening' | 'closing' | 'incoming' | 'outgoing' | 'received' | 'sold' | 'corrections' | 'discrepancies' | 'movements', number>; rows: { _id: string; date: string; reference: string; type: MovementType; effectiveType: MovementType; description: string; incoming: number; outgoing: number; balance: number; user: string }[]; pagination: PageMeta }
 export interface ImportBatch { id: string; fileName: string; status: 'PREVIEW' | 'PROCESSING' | 'DONE'; stalled: boolean; total: number; valid: number; invalid: number; imported: number; failed: number; rows: { row: number; data: Record<string, unknown>; errors: { field: string; code: string }[]; status: 'VALID' | 'INVALID' | 'IMPORTED' | 'FAILED'; error: string | null }[] }
 export interface IntegrityReport { _id: string; checkedProducts: number; checkedMovements: number; healthy: boolean; trigger: string; createdAt: string; balanceMismatches: { product: string; name: string; sku: string; stored: number; ledger: number; difference: number }[]; chainBreaks: { product: string; seq: number }[] }
-export interface DeviceSession { _id: string; userAgent: string; ip: string; createdAt: string; rotatedAt: string; current: boolean }

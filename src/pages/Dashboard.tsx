@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDownRight, ArrowUpRight, ChevronRight } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Send } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
@@ -11,7 +11,7 @@ import { ErrorState, PageHeader, Select, Skeleton, StockBadge } from '../compone
 import { get, type ApiError } from '../lib/api'
 import { fmtDateTime, fmtDay, fmtMoney, fmtNumber, fmtQty, unitName } from '../lib/format'
 import { useFilters } from '../lib/hooks'
-import { useCategories, useProducts, useSuppliers } from '../lib/queries'
+import { usePendingSubmissions, useCategories, useProducts, useSuppliers } from '../lib/queries'
 import type { BaseUnit, Dashboard as Data, UnitTotals } from '../lib/types'
 
 const Panel = ({ title, note, children, className }: { title: string; note?: ReactNode; children: ReactNode; className?: string }) => <section className={clsx('panel min-w-0 p-5', className)}><h3 className="font-bold">{title}</h3>{note && <p className="text-sm text-muted">{note}</p>}<div className="mt-4">{children}</div></section>
@@ -25,7 +25,7 @@ function Change({ now, before, goodUp }: { now: number; before: number; goodUp?:
 }
 
 export default function Dashboard() {
-  const { t } = useTranslation(); const nav = useNavigate(); const f = useFilters(); const categories = useCategories(); const suppliers = useSuppliers(); const [chosen, setUnit] = useState<BaseUnit | null>(null)
+  const { t } = useTranslation(); const nav = useNavigate(); const toConfirm = usePendingSubmissions(); const f = useFilters(); const categories = useCategories(); const suppliers = useSuppliers(); const [chosen, setUnit] = useState<BaseUnit | null>(null)
   const scope = { categoryId: f.get('categoryId'), supplierId: f.get('supplierId'), productId: f.get('productId') }; const range = { period: f.get('period') || 'month', from: f.get('from'), to: f.get('to') }; const params = { ...range, ...scope }
   const products = useProducts({ page: 1, limit: 100, sort: 'name', categoryId: scope.categoryId })
   const q = useQuery<Data, ApiError>({ queryKey: ['dashboard', params], queryFn: ({ signal }) => get('/dashboard', params, signal), placeholderData: keepPreviousData, refetchInterval: 120_000 })
@@ -45,12 +45,13 @@ export default function Dashboard() {
   return (
     <>
       {header}
+      {toConfirm > 0 && <Link to="/submissions" className="panel mb-5 flex items-center gap-4 border-gold/60 p-4"><span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gold text-[#1d1608]"><Send aria-hidden className="size-5" /></span><span className="min-w-0 flex-1"><span className="block font-bold">{t('dashboard.toConfirm', { count: toConfirm })}</span><span className="block text-sm text-muted">{t('dashboard.toConfirmText')}</span></span><ChevronRight aria-hidden className="size-5 shrink-0 text-muted" /></Link>}
       {units.length > 1 && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">{t('dashboard.unit')}</span>{units.map((x) => <button key={x} type="button" aria-pressed={x === unit} onClick={() => setUnit(x)} className={clsx('min-h-9 rounded-lg border px-3 font-semibold', x === unit ? 'border-primary bg-primary text-primary-ink' : 'border-line bg-surface')}>{unitName(x)}</button>)}</div>}
 
       <section aria-labelledby="now" className="mb-8">
         <div className="mb-3 flex items-baseline justify-between gap-3"><h2 id="now" className="text-lg font-bold">{t('dashboard.now')}</h2><span className="text-sm text-muted">{fmtDateTime(c.asOf)}</span></div>
         <div className="grid gap-3 lg:grid-cols-[1.35fr_1fr]">
-          <div className="rounded-xl bg-brand p-5 text-ivory"><p className="text-ivory/80">{t('dashboard.available')}</p><p className="num mt-1 text-4xl font-bold sm:text-5xl">{fmtNumber(stock)} <span className="text-lg font-medium text-ivory/75">{unitName(unit, stock)}</span></p>
+          <div className="brand-glow rounded-xl p-5 text-ivory"><p className="text-ivory/80">{t('dashboard.available')}</p><p className="num mt-1 text-4xl font-bold sm:text-5xl">{fmtNumber(stock)} <span className="text-lg font-medium text-ivory/75">{unitName(unit, stock)}</span></p>
             <dl className="num mt-5 grid grid-cols-3 gap-3 border-t border-white/15 pt-4">{([['sold', t('dashboard.soldToday')], ['incoming', t('dashboard.inToday')], ['outgoing', t('dashboard.outToday')]] as const).map(([k, l]) => <div key={k}><dt className="text-[13px] leading-tight text-ivory/75">{l}</dt><dd className="text-xl font-bold">{fmtNumber(of(today.totals, k))}</dd></div>)}</dl></div>
           <ul className="panel divide-y divide-line">{([['active', c.counts.active, '', ''], ['low', c.counts.LOW, 'text-warn', 'LOW'], ['out', c.counts.OUT, 'text-danger', 'OUT']] as const).map(([k, n, tone, stockStatus]) => <li key={k}><Link to={link('/products', { stockStatus })} className="flex min-h-[4.1rem] items-center justify-between gap-3 px-5 py-3 hover:bg-sunken"><span className="font-medium">{t(`dashboard.${k}`)}</span><span className="flex items-center gap-2"><span className={clsx('num text-2xl font-bold', n > 0 && tone)}>{fmtNumber(n)}</span><ChevronRight aria-hidden className="size-5 text-muted" /></span></Link></li>)}</ul>
         </div>

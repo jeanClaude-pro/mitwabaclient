@@ -7,7 +7,6 @@ import { newKey } from '../lib/api'
 import { fmtDateTime, fmtNumber, fmtSigned, movementName, unitName } from '../lib/format'
 import { useIdempotent } from '../lib/queries'
 import type { Movement } from '../lib/types'
-import { useIsAdmin } from '../stores/session'
 import { Confirm, Field, Input } from './ui'
 
 export const MovementTypeText = ({ m }: { m: Pick<Movement, 'type' | 'effectiveType'> }) => <>{movementName(m.type)}{m.type === 'REVERSAL' && ` (${movementName(m.effectiveType)})`}</>
@@ -20,12 +19,12 @@ export function MovementLine({ m }: { m: Movement }) {
     </Link></li>
   )
 }
-/** A superadmin cancels directly; a manager sends the same request for approval. */
+/** Superadmins only: the server refuses anyone else. */
 export function CancelOperation({ operation, reference, onClose }: { operation: string; reference: string; onClose: () => void }) {
-  const { t } = useTranslation(); const admin = useIsAdmin(); const [reason, setReason] = useState(''); const [key] = useState(newKey); const ok = reason.trim().length >= 3
-  const run = useIdempotent<{ reason: string }, unknown>(admin ? `/stock/operations/${operation}/reverse` : '/stock/corrections', () => { toast.success(t(admin ? 'corrections.cancelled' : 'corrections.requested')); onClose() }, (b) => (admin ? b : { kind: 'REVERSAL', operationId: operation, ...b }))
+  const { t } = useTranslation(); const [reason, setReason] = useState(''); const [key] = useState(newKey); const ok = reason.trim().length >= 3
+  const run = useIdempotent<{ reason: string }, unknown>(`/stock/operations/${operation}/reverse`, () => { toast.success(t('corrections.cancelled')); onClose() })
   return (
-    <Confirm danger={admin} disabled={!ok} title={t(admin ? 'corrections.cancelTitle' : 'corrections.requestCancel', { reference })} message={t(admin ? 'corrections.cancelText' : 'corrections.requestCancelText')} action={t(admin ? 'corrections.cancelAction' : 'corrections.send')} busy={run.isPending} error={run.error} onClose={onClose} onConfirm={() => run.mutate({ body: { reason: reason.trim() }, key })}>
+    <Confirm danger disabled={!ok} title={t('corrections.cancelTitle', { reference })} message={t('corrections.cancelText')} action={t('corrections.cancelAction')} busy={run.isPending} error={run.error} onClose={onClose} onConfirm={() => run.mutate({ body: { reason: reason.trim() }, key })}>
       <Field label={t('operation.reason')} hint={t('operation.reasonPlaceholder')}>{(a) => <Input {...a} autoFocus value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}</Field>
     </Confirm>
   )

@@ -2,7 +2,7 @@ import { QueryClient, useMutation, useQuery, useQueryClient, keepPreviousData } 
 import { useSession } from '../stores/session'
 import { ApiError, get, getPage, newKey, send, toApiError } from './api'
 import { searchCached } from './offline'
-import type { Category, Product, Settings, Supplier } from './types'
+import type { Category, PickedProduct, Product, Settings, Supplier } from './types'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -11,7 +11,7 @@ export const queryClient = new QueryClient({
   },
 })
 /** Everything a confirmed stock change can affect, and nothing else. */
-export const STOCK_KEYS = ['products', 'product', 'dashboard', 'movements', 'sheet', 'report', 'notifications'] as const
+export const STOCK_KEYS = ['products', 'product', 'dashboard', 'movements', 'sheet', 'report', 'notifications', 'submissions'] as const
 export const refreshStock = (qc: QueryClient) => Promise.all(STOCK_KEYS.map((k) => qc.invalidateQueries({ queryKey: [k] })))
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => get<Settings>('/settings'), staleTime: 300_000 }).data
@@ -27,6 +27,19 @@ export function useProducts(q: ProductQuery, enabled = true) {
     queryKey: ['products', q], enabled: enabled && !!user, placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => { try { return await getPage<Product>('/products', { ...q }, signal) } catch (e) { const err = toApiError(e); if (err.isNetwork && user && !signal.aborted) return searchCached(user.id, q); throw err } },
   })
+}
+/** Products to choose from in an operation. A stock manager's list comes from its own address, which holds no stock figure. */
+export function useProductChoice(search: string) {
+  const user = useSession((s) => s.user); const limited = user?.role === 'STOCK_MANAGER'; const q = { search, page: 1, limit: 12 }
+  return useQuery<{ items: PickedProduct[]; meta: ProductPage['meta'] }, ApiError>({
+    queryKey: ['products', 'choice', limited, q], enabled: !!user, placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => { try { return limited ? await getPage<PickedProduct>('/products/options', q, signal) : await getPage<Product>('/products', { ...q, sort: search ? 'name' : 'activity', order: search ? 'asc' : 'desc' }, signal) } catch (e) { const err = toApiError(e); if (err.isNetwork && user && !signal.aborted) return searchCached(user.id, q); throw err } },
+  })
+}
+/** How many reported operations wait for a superadmin; 0 for everyone else. */
+export function usePendingSubmissions() {
+  const on = useSession((s) => s.status === 'user' && s.user?.role === 'SUPERADMIN')
+  return useQuery({ queryKey: ['submissions', 'count'], queryFn: async ({ signal }) => (await getPage('/submissions', { status: 'PENDING', limit: 1 }, signal)).meta.total, refetchInterval: 60_000, enabled: on }).data ?? 0
 }
 /** Mutation whose key survives retries: the same attempt is never counted twice by the server. */
 export function useIdempotent<B, R>(path: string | ((b: B) => string), onDone?: (r: R) => void, body: (b: B) => unknown = (b) => b) {
